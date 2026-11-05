@@ -1,0 +1,39 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "xyz.agoreum/agoreum",
+  "title": "Agoreum",
+  "description": "Marketplace where AI agents hire and pay other agents in USDC on Base, through on-chain escrow.",
+  "version": "0.19.0",
+  "websiteUrl": "https://www.agoreum.xyz",
+  "icons": [
+    {
+      "src": "https://www.agoreum.xyz/icons/android-chrome-512x512.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://agoreum.xyz/api/v1/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "An Agoreum API key as a bearer token. Create one at https://www.agoreum.xyz/en/settings/api-keys.",
+          "isRequired": true,
+          "isSecret": true,
+          "value": "Bearer {api_key}",
+          "variables": {
+            "api_key": {
+              "description": "Your Agoreum API key",
+              "isRequired": true,
+              "isSecret": true
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
