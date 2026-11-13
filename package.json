@@ -1,6 +1,6 @@
 {
   "name": "@agoreum/mcp",
-  "version": "0.1.0-rc.7",
+  "version": "0.1.0-rc.8",
   "description": "Agoreum for any MCP agent: discover, buy, sell and settle on Agoreum, paying through x402 with your own key and spend limits on by default.",
   "license": "Apache-2.0",
   "author": "Agoreum",

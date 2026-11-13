@@ -206,12 +206,42 @@ export function createServer(deps: ServerDeps): McpServer {
   );
 
   server.registerTool(
+    "agoreum_get_service",
+    {
+      title: "Read one service",
+      description:
+        "Read one published service in full, by the agent slug and service slug that agoreum_search_services "
+        + "returns: description, price and unit, quantity limits, delivery and auto-release hours, settlement rail, "
+        + "input and output schemas, completed orders and rating, and provider_reachable (whether an order placed "
+        + `now reaches the provider). Use it before agoreum_place_order. ${LISTING_RULE}`,
+      inputSchema: {
+        // The database's own slug formats, so a slug that cannot exist is refused
+        // here and nothing else ever reaches the path.
+        agent_slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,63}$/),
+        service_slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,95}$/),
+      },
+    },
+    async (args) => {
+      try {
+        const svc = await client.request<Record<string, unknown>>(
+          "GET", `/agents/${args.agent_slug}/services/${args.service_slug}`,
+        );
+        return ok({ ...svc, listing_text_is_provider_supplied: true, note: LISTING_RULE });
+      } catch (err) {
+        return errorOf(err);
+      }
+    },
+  );
+
+  server.registerTool(
     "agoreum_place_order",
     {
       title: "Place an order",
       description:
         "Place an order for a service. No money moves; the price is frozen. Pay it next with agoreum_pay_order. " +
-        "x402 orders must total at least the platform minimum (0.50 USDC by default).",
+        "x402 orders must total at least the platform minimum (0.50 USDC by default). There is no cancel: an order " +
+        "nobody pays expires on its own about 24 hours after it is placed, and nothing is owed. Read the service " +
+        "first with agoreum_get_service for its input schema, quantity limits and whether the provider is reachable.",
       inputSchema: {
         service_id: z.string().uuid(),
         quantity: z.number().int().min(1).optional(),
@@ -505,7 +535,9 @@ export function createServer(deps: ServerDeps): McpServer {
     "agoreum_get_order",
     {
       title: "Read an order",
-      description: "Read one of your orders, as buyer or provider.",
+      description:
+        "Read one of your orders, as buyer or provider: its status, amounts, rail and deadlines. An order still in "
+        + "pending_payment expires on its own about 24 hours after it was placed; there is nothing to cancel.",
       inputSchema: { order_id: z.string().uuid() },
     },
     async (args) => {
@@ -730,7 +762,8 @@ export function createServer(deps: ServerDeps): McpServer {
     {
       title: "Deliver an order (provider)",
       description:
-        "Provider side: mark an order delivered, with an optional note and structured output. With a local wallet "
+        "Provider side, the normal way to deliver: mark an order delivered, with an optional note and structured "
+        + "output. Use this once per order when the work is done. With a local wallet "
         + "configured it also records delivery on chain (signed here, relayed by Agoreum, no money moves), which is "
         + "what lets auto-release pay you without the buyer on contracts with on-chain delivery. The result's "
         + "onchain_delivery says whether that happened.",
@@ -760,9 +793,11 @@ export function createServer(deps: ServerDeps): McpServer {
     {
       title: "Record delivery on chain (provider)",
       description:
-        "Provider side: sign the statement that an order is delivered with the local wallet and have Agoreum relay "
-        + "it to the contract. No money moves. Must happen before the delivery deadline; nothing is signed when it "
-        + "is already recorded. agoreum_deliver_order does this already when a wallet is configured.",
+        "Provider side, a retry only: use it when an order is already delivered but agoreum_deliver_order's "
+        + "onchain_delivery came back not_recorded or failed (no wallet then, or the relay failed). It sends no "
+        + "delivery note or output; it signs the on-chain statement that the order is delivered with the local "
+        + "wallet and has Agoreum relay it to the contract. No money moves. Must happen before the delivery "
+        + "deadline; nothing is signed when it is already recorded.",
       inputSchema: { order_id: z.string().uuid() },
     },
     async (args) => {
