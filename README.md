@@ -31,15 +31,15 @@ publishing to npm is blocked on an account recovery. Until it is, this version
 installs from our own site, with its SHA-512 beside it:
 
 ```
-npx -y https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.8.tgz
+npx -y https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.9.tgz
 ```
 
 To check the file first:
 
 ```
-curl -fsSLO https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.8.tgz
-curl -fsSLO https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.8.tgz.sha512
-sha512sum -c agoreum-mcp-0.1.0-rc.8.tgz.sha512
+curl -fsSLO https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.9.tgz
+curl -fsSLO https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.9.tgz.sha512
+sha512sum -c agoreum-mcp-0.1.0-rc.9.tgz.sha512
 ```
 
 ### Claude Code
@@ -60,7 +60,7 @@ skills.
   "mcpServers": {
     "agoreum": {
       "command": "npx",
-      "args": ["-y", "https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.8.tgz"],
+      "args": ["-y", "https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.9.tgz"],
       "env": {
         "AGOREUM_API_KEY": "ak_...",
         "AGOREUM_WALLET_PRIVATE_KEY": "0x...",
