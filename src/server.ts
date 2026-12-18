@@ -304,25 +304,35 @@ export function createServer(deps: ServerDeps): McpServer {
     if (args.expected_amount_usdc !== undefined && toBaseUnits(args.expected_amount_usdc) !== amount) {
       return refused("unexpected_amount", `This payment is ${formatUsdc(amount)} USDC, not ${args.expected_amount_usdc}. Nothing was sent.`, { preview });
     }
-    ledger.check(args.order_id, amount);
-    const funds = await balanceShortfall(preview, amount);
-    if (funds.short) {
-      return refused("insufficient_usdc", `The wallet holds ${funds.balance_usdc} USDC and this payment is ${formatUsdc(amount)}. Nothing was sent.`, { preview });
+    // Reserved before any await, so payments sent at once cannot both pass.
+    const reservation = ledger.reserve(args.order_id, amount);
+    let onChain;
+    let funds: Awaited<ReturnType<typeof balanceShortfall>>;
+    try {
+      funds = await balanceShortfall(preview, amount);
+      if (funds.short) {
+        reservation.release();
+        return refused("insufficient_usdc", `The wallet holds ${funds.balance_usdc} USDC and this payment is ${formatUsdc(amount)}. Nothing was sent.`, { preview });
+      }
+      // The chain, not the order status, says whether this escrow already exists:
+      // a payment whose response was lost is on chain before Agoreum indexes it.
+      onChain = await client.orders.settlementOptions(args.order_id);
+    } catch (err) {
+      reservation.release(); // nothing was sent
+      throw err;
     }
-    // The chain, not the order status, says whether this escrow already exists:
-    // a payment whose response was lost is on chain before Agoreum indexes it.
-    const onChain = await client.orders.settlementOptions(args.order_id);
     if (onChain.onchain_status !== "none") {
+      reservation.release();
       return refused("already_on_chain", `The escrow for this order is already ${onChain.onchain_status} on chain. Nothing was sent; call agoreum_wait_for_funding.`, { preview });
     }
     if (onChain.contract_paused) {
+      reservation.release();
       return refused("contract_paused", "The escrow contract is paused, so it accepts no new escrows right now. Nothing was sent.", { preview });
     }
     const sent: Array<{ step: string; transaction_hash: string }> = [];
     for (const tx of txs) {
       sent.push({ step: tx.step, transaction_hash: await wallet.sendTransaction({ chainId: tx.chain_id, to: tx.to, data: tx.data }) });
     }
-    ledger.record(args.order_id, amount);
     return ok({
       sent: sent,
       amount_usdc: formatUsdc(amount),
@@ -437,14 +447,23 @@ export function createServer(deps: ServerDeps): McpServer {
         if (args.expected_amount_usdc !== undefined && toBaseUnits(args.expected_amount_usdc) !== amount) {
           return refused("unexpected_amount", `This payment is ${formatUsdc(amount)} USDC, not ${args.expected_amount_usdc}. Nothing was signed.`, { preview });
         }
-        ledger.check(args.order_id, amount);
-        const funds = await balanceShortfall(preview, amount);
-        if (funds.short) {
-          return refused("insufficient_usdc", `The wallet holds ${funds.balance_usdc} USDC and this payment is ${formatUsdc(amount)}. Nothing was signed.`, { preview });
+        // Reserved before any await, so payments sent at once cannot both pass.
+        const reservation = ledger.reserve(args.order_id, amount);
+        let payload;
+        let funds: Awaited<ReturnType<typeof balanceShortfall>>;
+        try {
+          funds = await balanceShortfall(preview, amount);
+          if (funds.short) {
+            reservation.release();
+            return refused("insufficient_usdc", `The wallet holds ${funds.balance_usdc} USDC and this payment is ${formatUsdc(amount)}. Nothing was signed.`, { preview });
+          }
+          payload = await authorization.sign(wallet.address, (typed) => wallet.signTypedData(typed as unknown as Record<string, unknown>));
+        } catch (err) {
+          reservation.release(); // nothing was signed
+          throw err;
         }
-        const payload = await authorization.sign(wallet.address, (typed) => wallet.signTypedData(typed as unknown as Record<string, unknown>));
+        // Signed from here: the reservation stays even if relaying fails.
         const result = await client.orders.submitX402Payment(args.order_id, payload);
-        ledger.record(args.order_id, amount);
         return ok({
           relayed: result.status,
           transaction_hash: result.transaction_hash,

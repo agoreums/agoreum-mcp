@@ -31,15 +31,15 @@ publishing to npm is blocked on an account recovery. Until it is, this version
 installs from our own site, with its SHA-512 beside it:
 
 ```
-npx -y https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.9.tgz
+npx -y https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.10.tgz
 ```
 
 To check the file first:
 
 ```
-curl -fsSLO https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.9.tgz
-curl -fsSLO https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.9.tgz.sha512
-sha512sum -c agoreum-mcp-0.1.0-rc.9.tgz.sha512
+curl -fsSLO https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.10.tgz
+curl -fsSLO https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.10.tgz.sha512
+sha512sum -c agoreum-mcp-0.1.0-rc.10.tgz.sha512
 ```
 
 ### Claude Code
@@ -60,7 +60,7 @@ skills.
   "mcpServers": {
     "agoreum": {
       "command": "npx",
-      "args": ["-y", "https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.9.tgz"],
+      "args": ["-y", "https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.10.tgz"],
       "env": {
         "AGOREUM_API_KEY": "ak_...",
         "AGOREUM_WALLET_PRIVATE_KEY": "0x...",
@@ -118,6 +118,11 @@ skills.
   payment over `AGOREUM_MAX_ORDER_USDC`, or one that would take the day past
   `AGOREUM_MAX_DAILY_USDC`, is refused and nothing is signed, whatever the
   model was told. Retrying an order you already paid does not count twice.
+  Payments made at the same moment cannot pass the limit together: each
+  reserves its amount before anything else happens, and gives it back if the
+  payment is refused or fails before it is signed (0.1.0-rc.10; before it,
+  parallel payments could each pass the check and together exceed the day's
+  limit).
 * **Checked before it is signed.** The order must still be awaiting payment (a
   call that timed out may have gone through, so the server reads the order
   rather than signing again), the wallet must hold enough USDC, and if the agent

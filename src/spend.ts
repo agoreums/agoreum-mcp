@@ -16,6 +16,12 @@
  * Paying the same order twice counts once. A retry after a lost response
  * resubmits the same signed authorization, which the escrow collects once, so
  * it must not consume the daily limit twice.
+ *
+ * A payment reserves its amount before anything else happens (`reserve`):
+ * checking first and recording after the payment let two payments sent at once
+ * both pass the check and together exceed the daily limit (outside report,
+ * 2026-12-15). The check and the record are one synchronous step, so nothing
+ * else in this process runs between them.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -91,6 +97,35 @@ export class SpendLedger {
         "daily_limit_reached",
       );
     }
+  }
+
+  /**
+   * Check and record in one synchronous step, before any await. The returned
+   * `release` undoes the reservation; call it only when nothing was signed or
+   * sent. A payment that fails after that keeps its reservation, because its
+   * authorization may still be collected.
+   */
+  reserve(orderId: string, amount: bigint): { release: () => void } {
+    this.check(orderId, amount);
+    const existed = (this.read().days[this.today()] ?? {})[orderId] !== undefined;
+    if (!existed) this.record(orderId, amount);
+    let released = false;
+    return {
+      release: () => {
+        if (existed || released) return;
+        released = true;
+        this.forget(orderId);
+      },
+    };
+  }
+
+  private forget(orderId: string): void {
+    const file = this.read();
+    const day = file.days[this.today()];
+    if (!day || day[orderId] === undefined) return;
+    delete day[orderId];
+    mkdirSync(dirname(this.path), { recursive: true });
+    writeFileSync(this.path, JSON.stringify(file, null, 2));
   }
 
   record(orderId: string, amount: bigint): void {
