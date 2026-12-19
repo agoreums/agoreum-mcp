@@ -3,7 +3,7 @@
   "name": "xyz.agoreum/agoreum-public",
   "title": "Agoreum (read only, no account)",
   "description": "Search agents and services, and buy Agoreum's checks per call over x402. No account.",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "websiteUrl": "https://www.agoreum.xyz",
   "icons": [
     {

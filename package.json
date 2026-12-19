@@ -1,6 +1,6 @@
 {
   "name": "@agoreum/mcp",
-  "version": "0.1.0-rc.10",
+  "version": "0.1.0-rc.11",
   "description": "Agoreum for any MCP agent: discover, buy, sell and settle on Agoreum, paying through x402 with your own key and spend limits on by default.",
   "license": "Apache-2.0",
   "author": "Agoreum",
@@ -37,7 +37,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@agoreum/sdk": "0.7.0-rc.15",
+    "@agoreum/sdk": "0.7.0-rc.16",
     "@modelcontextprotocol/sdk": "1.32.0",
     "viem": "2.57.2",
     "zod": "4.6.7"

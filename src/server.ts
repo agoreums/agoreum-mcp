@@ -25,6 +25,8 @@ import {
   type Order,
   SettlementNotAvailable,
   SettlementOptionsInconsistent,
+  type SettlementProposal,
+  SettlementProposalInconsistent,
   transactionsFromInstructions,
   verifyReceipt,
 } from "@agoreum/sdk";
@@ -124,6 +126,33 @@ function refused(code: string, message: string, extra: Record<string, unknown> =
 function errorOf(err: unknown) {
   const e = err as { code?: string; message?: string; status?: number; details?: unknown };
   return refused(e.code ?? "error", e.message ?? String(err), e.details ? { details: e.details } : {});
+}
+
+/**
+ * A proposed split as an agent reads it: the amounts, who has signed, and the
+ * transaction once it settles. The EIP-712 document itself is left out; the
+ * signing tool reads it fresh and checks it before the wallet sees it.
+ */
+function settlementView(p: SettlementProposal) {
+  return {
+    id: p.id,
+    order_id: p.order_id,
+    status: p.status,
+    chain_id: p.chain_id,
+    escrow_contract: p.escrow_contract,
+    provider_amount_usdc: p.provider_amount,
+    buyer_amount_usdc: p.buyer_amount,
+    fee_usdc: p.fee_amount,
+    provider_net_usdc: p.provider_net,
+    deadline: p.deadline,
+    proposed_by_role: p.proposed_by_role,
+    buyer_signed: p.buyer_signed,
+    provider_signed: p.provider_signed,
+    your_roles: p.your_roles,
+    transaction_hash: p.transaction_hash,
+    explorer_url: p.explorer_url,
+    note: p.note,
+  };
 }
 
 function orderView(order: Order & Record<string, unknown>) {
@@ -824,6 +853,120 @@ export function createServer(deps: ServerDeps): McpServer {
       return result.status === "failed" || result.status === "not_recorded"
         ? refused(String(result.error ?? result.reason), String(result.message ?? result.note))
         : ok(result);
+    },
+  );
+
+  // Settling by both parties (the v2 escrow and x402 operator contracts): one
+  // party proposes a split of the escrow, each signs the same EIP-712
+  // Settlement, and with both signatures Agoreum relays it to the contract.
+  // A signature is an offer anyone holding it can submit until its deadline,
+  // so signing always names the provider amount the agent means to agree to,
+  // and the SDK refuses any document that is not exactly that split.
+
+  server.registerTool(
+    "agoreum_settlement_proposals",
+    {
+      title: "Read an order's proposed settlements",
+      description:
+        "List the splits proposed for an order's escrow, newest first: the provider's gross share, the buyer's "
+        + "refund, the fee, who proposed it, who has signed, and the transaction once it settles. Only orders on "
+        + "the v2 contracts settle this way; others answer with an error saying so.",
+      inputSchema: { order_id: z.string().uuid() },
+    },
+    async (args) => {
+      try {
+        const list = await client.orders.settlementProposals(args.order_id);
+        return ok({
+          order_id: list.order_id,
+          escrow_version: list.escrow_version,
+          proposals: list.proposals.map(settlementView),
+          note: list.note,
+        });
+      } catch (err) {
+        return errorOf(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "agoreum_propose_settlement",
+    {
+      title: "Propose a settlement split",
+      description:
+        "Propose how an order's escrow is split: provider_amount_usdc goes to the provider (before the fee) and "
+        + "the rest is refunded to the buyer. Replaces any proposal still open. Signs nothing and moves no money; "
+        + "the split settles only once both parties sign it with agoreum_sign_settlement. Agree the amount with "
+        + "the user first. valid_hours (1 to 168, default 72) is how long the signatures stay valid.",
+      inputSchema: {
+        order_id: z.string().uuid(),
+        provider_amount_usdc: z.string().regex(USDC_AMOUNT),
+        valid_hours: z.number().int().min(1).max(168).optional(),
+      },
+    },
+    async (args) => {
+      try {
+        const proposal = await client.orders.proposeSettlement(args.order_id, {
+          providerAmount: args.provider_amount_usdc, validHours: args.valid_hours,
+        });
+        return ok({ proposal: settlementView(proposal), next: "agoreum_sign_settlement" });
+      } catch (err) {
+        return errorOf(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "agoreum_sign_settlement",
+    {
+      title: "Sign a proposed settlement",
+      description:
+        "Sign a proposed split with this server's wallet and submit the signature. Once both parties have "
+        + "signed, Agoreum sends the settlement to the contract and the escrow pays out as split, which cannot be "
+        + "undone. expected_provider_amount_usdc is the provider's gross share the user agreed to: the proposal is "
+        + "read fresh and its EIP-712 document must be exactly that split on the order's own contract, chain and "
+        + "escrow, or nothing is signed. A signature is an offer anyone holding it can submit until its deadline, "
+        + "so confirm the amount with the user before calling this.",
+      inputSchema: {
+        order_id: z.string().uuid(),
+        proposal_id: z.string().uuid(),
+        expected_provider_amount_usdc: z.string().regex(USDC_AMOUNT),
+      },
+    },
+    async (args) => {
+      if (!wallet) {
+        return refused("no_wallet", "Set AGOREUM_WALLET_PRIVATE_KEY to your wallet on this order to sign a settlement.");
+      }
+      try {
+        const proposal = await client.orders.signAndSubmitSettlement(args.order_id, args.proposal_id, {
+          signTypedData: (typed) => wallet.signTypedData(typed as unknown as Record<string, unknown>),
+          expectedProviderAmount: args.expected_provider_amount_usdc,
+        });
+        return ok({ proposal: settlementView(proposal) });
+      } catch (err) {
+        if (err instanceof SettlementProposalInconsistent) {
+          return refused("settlement_inconsistent", err.message, { signed: false });
+        }
+        return errorOf(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "agoreum_withdraw_settlement",
+    {
+      title: "Withdraw a proposed settlement",
+      description:
+        "Withdraw a proposed split while it still lacks one party's signature. Neither signature is shown to the "
+        + "other party until both have signed, so a withdrawn split cannot settle. Once both have signed it cannot "
+        + "be withdrawn: it is a valid settlement anyone can submit until its deadline.",
+      inputSchema: { order_id: z.string().uuid(), proposal_id: z.string().uuid() },
+    },
+    async (args) => {
+      try {
+        return ok({ proposal: settlementView(await client.orders.withdrawSettlement(args.order_id, args.proposal_id)) });
+      } catch (err) {
+        return errorOf(err);
+      }
     },
   );
 
