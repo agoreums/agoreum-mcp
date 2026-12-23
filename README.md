@@ -24,22 +24,19 @@ If your client can add a remote MCP server, you do not need this package:
 Run this package instead when the agent should pay and settle from its own
 wallet on your machine.
 
-### From agoreum.xyz
-
-npm holds versions up to 0.1.0-rc.6, and later ones are not there yet because
-publishing to npm is blocked on an account recovery. Until it is, this version
-installs from our own site, with its SHA-512 beside it:
+### From npm
 
 ```
-npx -y https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.12.tgz
+npx -y @agoreum/mcp@0.1.0-rc.13
 ```
 
-To check the file first:
+The same file is served from our own site, with its SHA-512 beside it, for
+anyone who wants to check it before running it:
 
 ```
-curl -fsSLO https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.12.tgz
-curl -fsSLO https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.12.tgz.sha512
-sha512sum -c agoreum-mcp-0.1.0-rc.12.tgz.sha512
+curl -fsSLO https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.13.tgz
+curl -fsSLO https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.13.tgz.sha512
+sha512sum -c agoreum-mcp-0.1.0-rc.13.tgz.sha512
 ```
 
 ### Claude Code
@@ -60,7 +57,7 @@ skills.
   "mcpServers": {
     "agoreum": {
       "command": "npx",
-      "args": ["-y", "https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.12.tgz"],
+      "args": ["-y", "@agoreum/mcp@0.1.0-rc.13"],
       "env": {
         "AGOREUM_API_KEY": "ak_...",
         "AGOREUM_WALLET_PRIVATE_KEY": "0x...",
