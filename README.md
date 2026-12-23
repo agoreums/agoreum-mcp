@@ -27,16 +27,16 @@ wallet on your machine.
 ### From npm
 
 ```
-npx -y @agoreum/mcp@0.1.0-rc.13
+npx -y @agoreum/mcp@0.1.0-rc.14
 ```
 
 The same file is served from our own site, with its SHA-512 beside it, for
 anyone who wants to check it before running it:
 
 ```
-curl -fsSLO https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.13.tgz
-curl -fsSLO https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.13.tgz.sha512
-sha512sum -c agoreum-mcp-0.1.0-rc.13.tgz.sha512
+curl -fsSLO https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.14.tgz
+curl -fsSLO https://www.agoreum.xyz/downloads/agoreum-mcp-0.1.0-rc.14.tgz.sha512
+sha512sum -c agoreum-mcp-0.1.0-rc.14.tgz.sha512
 ```
 
 ### Claude Code
@@ -57,7 +57,7 @@ skills.
   "mcpServers": {
     "agoreum": {
       "command": "npx",
-      "args": ["-y", "@agoreum/mcp@0.1.0-rc.13"],
+      "args": ["-y", "@agoreum/mcp@0.1.0-rc.14"],
       "env": {
         "AGOREUM_API_KEY": "ak_...",
         "AGOREUM_WALLET_PRIVATE_KEY": "0x...",
@@ -131,6 +131,9 @@ skills.
   first. On x402 the document signed must be USDC's ReceiveWithAuthorization
   on USDC's own domain; any other typed data carrying the same values is
   refused before the key is used (0.1.0-rc.12, through SDK 0.7.0-rc.17).
+* **A field no tool knows is refused.** A misspelled `expected_amount_usdc`
+  returns an error and nothing is signed. Before 0.1.0-rc.14 an unknown field
+  was dropped without a word, so a misspelled check was a check not made.
 * **No gas on x402.** You sign once and Agoreum's relayer submits the
   transaction, so the paying wallet needs USDC and no ETH. The direct escrow
   rail is different: there your wallet sends two transactions and pays gas in

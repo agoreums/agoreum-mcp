@@ -115,6 +115,32 @@ describe("reading one service", () => {
   });
 });
 
+describe("a field the tool does not know", () => {
+  it("is refused on a payment, and nothing is signed", async () => {
+    const { client, calls, ledger } = await connect({ [X]: { rail: "x402-auth-capture", amount: "1025000" } });
+    const res = await client.callTool({ name: "agoreum_pay_order", arguments: { order_id: X, expected_amount: "0.50" } });
+    expect(res.isError).toBe(true);
+    expect((res.content as Array<{ text: string }>)[0].text).toContain("expected_amount");
+    expect(calls.signed).toBe(0);
+    expect(calls.submitted).toEqual([]);
+    expect(formatUsdc(ledger.spentToday())).toBe("0");
+  });
+
+  it("is refused on a search, instead of answering with everything", async () => {
+    const { client } = await connect({});
+    const res = await client.callTool({ name: "agoreum_search_services", arguments: { query: "translation" } });
+    expect(res.isError).toBe(true);
+    expect((res.content as Array<{ text: string }>)[0].text).toContain("query");
+  });
+
+  it("is ruled out in the schema of every tool that takes fields", async () => {
+    const { client } = await connect({});
+    const taking = (await client.listTools()).tools.filter((t) => Object.keys(t.inputSchema.properties ?? {}).length > 0);
+    expect(taking.length).toBeGreaterThan(15);
+    for (const tool of taking) expect(tool.inputSchema.additionalProperties, tool.name).toBe(false);
+  });
+});
+
 describe("what the order tools say about an unpaid order", () => {
   it("says it expires on its own, so an agent does not look for a cancel", async () => {
     const { client } = await connect({});

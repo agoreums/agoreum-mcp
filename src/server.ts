@@ -175,8 +175,15 @@ export function createServer(deps: ServerDeps): McpServer {
   const server = new McpServer({ name: "agoreum", version: VERSION });
   const deadlineMs = deps.toolDeadlineMs ?? DEFAULT_TOOL_DEADLINE_MS;
   const register = server.registerTool.bind(server);
+  // A field no tool knows is refused, not dropped. A dropped one is worst on a
+  // payment: `expected_amount` for `expected_amount_usdc` would skip the check
+  // the caller believes it asked for.
+  const refuseUnknownFields = (config: unknown): unknown => {
+    const { inputSchema, ...rest } = config as { inputSchema?: z.ZodRawShape };
+    return inputSchema ? { ...rest, inputSchema: z.strictObject(inputSchema) } : config;
+  };
   server.registerTool = ((name: string, config: unknown, handler: (...a: unknown[]) => Promise<unknown>) =>
-    register(name, config as never, (OWN_DEADLINE.has(name) ? handler : async (...a: unknown[]) => {
+    register(name, refuseUnknownFields(config) as never, (OWN_DEADLINE.has(name) ? handler : async (...a: unknown[]) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const late = new Promise((resolve) => {
         timer = setTimeout(() => resolve(refused(
